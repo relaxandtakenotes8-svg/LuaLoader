@@ -70,7 +70,7 @@ static void unload() {
 static void load() {
     unload();
     std::error_code old;
-    std::filesystem::remove(Mod::get()->getConfigDir() / "pegado.lua", old);
+    std::filesystem::remove((Mod::get()->getConfigDir() / "pegado.lua").toStdPath(), old);
     auto files = file::readDirectory(Mod::get()->getConfigDir());
     if (!files) return;
     for (auto const& path : files.unwrap()) {
@@ -99,8 +99,12 @@ static void reload() {
     load();
     for (auto L : scripts) call(L, "on_start");
 }
-static std::filesystem::path scriptPath(int i) {
+static auto scriptPath(int i) {
     return Mod::get()->getConfigDir() / fmt::format("script{}.lua", i);
+}
+static bool hasScript(int i) {
+    std::error_code ec;
+    return std::filesystem::exists(scriptPath(i).toStdPath(), ec);
 }
 
 class ScriptMenu : public geode::Popup {
@@ -128,11 +132,11 @@ class ScriptMenu : public geode::Popup {
         m_rows.clear();
         float y = 140.f;
         for (int i = 1; i <= 5; i++) {
-            if (!std::filesystem::exists(scriptPath(i))) continue;
+            if (!hasScript(i)) continue;
             m_rows.push_back(text(fmt::format("Script {}", i).c_str(), 110.f, y));
             m_rows.push_back(button("X", 240.f, y, [this, i] {
                 std::error_code ec;
-                std::filesystem::remove(scriptPath(i), ec);
+                std::filesystem::remove(scriptPath(i).toStdPath(), ec);
                 reload();
                 later();
             }));
@@ -148,7 +152,7 @@ class ScriptMenu : public geode::Popup {
             return;
         }
         for (int i = 1; i <= 5; i++) {
-            if (std::filesystem::exists(scriptPath(i))) continue;
+            if (hasScript(i)) continue;
             if (!file::writeString(scriptPath(i), m_code).isOk()) return;
             m_code.clear();
             m_box->setString("(caja vacia)");
