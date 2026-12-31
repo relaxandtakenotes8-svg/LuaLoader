@@ -89,8 +89,8 @@ static void load() {
 }
 
 class $modify(PlayLayer) {
-    bool init(GJGameLevel* level, bool a, bool b) {
-        if (!PlayLayer::init(level, a, b)) return false;
+        bool init(GJGameLevel* level, bool a) {
+        if (!PlayLayer::init(level, a)) return false;
         label = CCLabelBMFont::create("", "bigFont.fnt");
         label->setScale(0.4f);
         label->setPosition({CCDirector::get()->getWinSize().width / 2, 30.f});
