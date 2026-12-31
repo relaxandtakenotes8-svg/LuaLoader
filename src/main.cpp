@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
@@ -10,7 +11,12 @@ using namespace geode::prelude;
 
 static std::vector<lua_State*> scripts;
 static CCLabelBMFont* label = nullptr;
+static bool holding = false;
 
+static int l_pressed(lua_State* L) {
+    lua_pushboolean(L, holding);
+    return 1;
+}
 static int l_jump(lua_State* L) {
     if (auto pl = PlayLayer::get()) pl->handleButton(lua_toboolean(L, 1), 1, true);
     return 0;
@@ -35,7 +41,6 @@ static int l_text(lua_State* L) {
     if (label) label->setString(s);
     return 0;
 }
-// corta bucles infinitos
 static void stop(lua_State* L, lua_Debug*) { luaL_error(L, "el script tarda demasiado"); }
 
 static void report(lua_State* L) {
@@ -53,7 +58,7 @@ static void call(lua_State* L, const char* name, float arg = 0.f) {
     if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
         report(L);
         lua_pushnil(L);
-        lua_setglobal(L, name); // no repetir el mismo error cada frame
+        lua_setglobal(L, name);
     }
 }
 static void unload() {
@@ -77,7 +82,7 @@ static void load() {
         lua_settop(L, 0);
         for (auto n : {"dofile", "loadfile", "load"}) { lua_pushnil(L); lua_setglobal(L, n); }
         static const luaL_Reg api[] = {
-            {"jump", l_jump}, {"x", l_x}, {"y", l_y},
+            {"jump", l_jump}, {"x", l_x}, {"y", l_y}, {"pressed", l_pressed},
             {"speed", l_speed}, {"text", l_text}, {nullptr, nullptr}
         };
         luaL_newlib(L, api);
@@ -88,13 +93,21 @@ static void load() {
     }
 }
 
+class $modify(GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool isPlayer1) {
+        if (button == 1 && isPlayer1) holding = down;
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+    }
+};
+
 class $modify(PlayLayer) {
-        bool init(GJGameLevel* level, bool a) {
+    bool init(GJGameLevel* level, bool a) {
         if (!PlayLayer::init(level, a)) return false;
         label = CCLabelBMFont::create("", "bigFont.fnt");
         label->setScale(0.4f);
         label->setPosition({CCDirector::get()->getWinSize().width / 2, 30.f});
         this->addChild(label, 1000);
+        holding = false;
         load();
         for (auto L : scripts) call(L, "on_start");
         return true;
@@ -121,7 +134,10 @@ class $modify(PauseLayer) {
         auto btn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("Pegar Lua"), [](auto) {
             auto code = utils::clipboard::read();
             auto ok = !code.empty() && file::writeString(Mod::get()->getConfigDir() / "pegado.lua", code).isOk();
-            if (ok) load();
+            if (ok) {
+                load();
+                for (auto L : scripts) call(L, "on_start");
+            }
             Notification::create(ok ? "Script cargado" : "No se pudo pegar")->show();
         });
         menu->addChild(btn);
