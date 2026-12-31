@@ -2,6 +2,7 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <cstdio>
 extern "C" {
 #include <lua.h>
 #include <lauxlib.h>
@@ -69,8 +70,7 @@ static void unload() {
 }
 static void load() {
     unload();
-    std::error_code old;
-                    std::remove(std::string(scriptPath(i).string()).c_str());
+    std::remove(std::string((Mod::get()->getConfigDir() / "pegado.lua").string()).c_str());
     auto files = file::readDirectory(Mod::get()->getConfigDir());
     if (!files) return;
     for (auto const& path : files.unwrap()) {
@@ -103,8 +103,7 @@ static auto scriptPath(int i) {
     return Mod::get()->getConfigDir() / fmt::format("script{}.lua", i);
 }
 static bool hasScript(int i) {
-    std::error_code ec;
-        return scriptPath(i).exists();
+    return scriptPath(i).exists();
 }
 
 class ScriptMenu : public geode::Popup {
@@ -135,8 +134,7 @@ class ScriptMenu : public geode::Popup {
             if (!hasScript(i)) continue;
             m_rows.push_back(text(fmt::format("Script {}", i).c_str(), 110.f, y));
             m_rows.push_back(button("X", 240.f, y, [this, i] {
-                std::error_code ec;
-                                std::remove(std::string(scriptPath(i).string()).c_str());, 
+                std::remove(std::string(scriptPath(i).string()).c_str());
                 reload();
                 later();
             }));
