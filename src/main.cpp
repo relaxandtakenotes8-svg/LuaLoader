@@ -65,9 +65,12 @@ static void unload() {
     for (auto L : scripts) lua_close(L);
     scripts.clear();
     CCDirector::get()->getScheduler()->setTimeScale(1.f);
+    if (label) label->setString("");
 }
 static void load() {
     unload();
+    std::error_code old;
+    std::filesystem::remove(Mod::get()->getConfigDir() / "pegado.lua", old);
     auto files = file::readDirectory(Mod::get()->getConfigDir());
     if (!files) return;
     for (auto const& path : files.unwrap()) {
@@ -92,6 +95,94 @@ static void load() {
         scripts.push_back(L);
     }
 }
+static void reload() {
+    load();
+    for (auto L : scripts) call(L, "on_start");
+}
+static std::filesystem::path scriptPath(int i) {
+    return Mod::get()->getConfigDir() / fmt::format("script{}.lua", i);
+}
+
+class ScriptMenu : public geode::Popup {
+    std::string m_code;
+    CCLabelBMFont* m_box = nullptr;
+    std::vector<CCNode*> m_rows;
+
+    CCLabelBMFont* text(char const* s, float x, float y) {
+        auto l = CCLabelBMFont::create(s, "bigFont.fnt");
+        l->setScale(0.4f);
+        l->setPosition({x, y});
+        m_mainLayer->addChild(l);
+        return l;
+    }
+    CCNode* button(char const* s, float x, float y, std::function<void()> fn) {
+        auto sprite = ButtonSprite::create(s);
+        sprite->setScale(0.6f);
+        auto b = CCMenuItemExt::createSpriteExtra(sprite, [fn](auto) { fn(); });
+        b->setPosition({x, y});
+        m_buttonMenu->addChild(b);
+        return b;
+    }
+    void refresh() {
+        for (auto n : m_rows) n->removeFromParent();
+        m_rows.clear();
+        float y = 140.f;
+        for (int i = 1; i <= 5; i++) {
+            if (!std::filesystem::exists(scriptPath(i))) continue;
+            m_rows.push_back(text(fmt::format("Script {}", i).c_str(), 110.f, y));
+            m_rows.push_back(button("X", 240.f, y, [this, i] {
+                std::error_code ec;
+                std::filesystem::remove(scriptPath(i), ec);
+                reload();
+                later();
+            }));
+            y -= 28.f;
+        }
+    }
+    void later() {
+        queueInMainThread([self = Ref(this)] { self->refresh(); });
+    }
+    void add() {
+        if (m_code.empty()) {
+            Notification::create("Primero toca Pegar")->show();
+            return;
+        }
+        for (int i = 1; i <= 5; i++) {
+            if (std::filesystem::exists(scriptPath(i))) continue;
+            if (!file::writeString(scriptPath(i), m_code).isOk()) return;
+            m_code.clear();
+            m_box->setString("(caja vacia)");
+            reload();
+            later();
+            return;
+        }
+        Notification::create("Borra uno primero")->show();
+    }
+    bool init() {
+        if (!Popup::init(300.f, 240.f)) return false;
+        this->setTitle("Mis Scripts");
+        m_box = text("(caja vacia)", 110.f, 190.f);
+        button("Pegar", 100.f, 168.f, [this] {
+            m_code = utils::clipboard::read();
+            auto line = m_code.substr(0, m_code.find('\n'));
+            m_box->setString(m_code.empty() ? "(caja vacia)" : line.c_str());
+            m_box->limitLabelWidth(180.f, 0.4f, 0.2f);
+        });
+        button("+", 240.f, 190.f, [this] { add(); });
+        refresh();
+        return true;
+    }
+public:
+    static ScriptMenu* create() {
+        auto p = new ScriptMenu();
+        if (p->init()) {
+            p->autorelease();
+            return p;
+        }
+        delete p;
+        return nullptr;
+    }
+};
 
 class $modify(GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
@@ -108,8 +199,7 @@ class $modify(PlayLayer) {
         label->setPosition({CCDirector::get()->getWinSize().width / 2, 30.f});
         this->addChild(label, 1000);
         holding = false;
-        load();
-        for (auto L : scripts) call(L, "on_start");
+        reload();
         return true;
     }
     void postUpdate(float dt) {
@@ -131,17 +221,11 @@ class $modify(PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
         auto menu = CCMenu::create();
-        auto btn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("Pegar Lua"), [](auto) {
-            auto code = utils::clipboard::read();
-            auto ok = !code.empty() && file::writeString(Mod::get()->getConfigDir() / "pegado.lua", code).isOk();
-            if (ok) {
-                load();
-                for (auto L : scripts) call(L, "on_start");
-            }
-            Notification::create(ok ? "Script cargado" : "No se pudo pegar")->show();
+        auto btn = CCMenuItemExt::createSpriteExtra(ButtonSprite::create("Mis Scripts"), [](auto) {
+            ScriptMenu::create()->show();
         });
         menu->addChild(btn);
-        menu->setPosition({70.f, 25.f});
+        menu->setPosition({80.f, 25.f});
         this->addChild(menu, 100);
     }
 };
