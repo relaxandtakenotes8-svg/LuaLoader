@@ -1,0 +1,9 @@
+{
+  "geode": "6.2.0",
+  "gd": { "android": "2.2091" },
+  "id": "usuario.lualoader",
+  "name": "Lua Loader",
+  "version": "v1.0.0",
+  "developer": "usuario",
+  "description": "Ejecuta scripts Lua sin compilar."
+}
