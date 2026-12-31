@@ -70,7 +70,7 @@ static void unload() {
 static void load() {
     unload();
     std::error_code old;
-    std::filesystem::remove((Mod::get()->getConfigDir() / "pegado.lua").toStdPath(), old);
+                    std::remove(std::string(scriptPath(i).string()).c_str());
     auto files = file::readDirectory(Mod::get()->getConfigDir());
     if (!files) return;
     for (auto const& path : files.unwrap()) {
@@ -104,7 +104,7 @@ static auto scriptPath(int i) {
 }
 static bool hasScript(int i) {
     std::error_code ec;
-    return std::filesystem::exists(scriptPath(i).toStdPath(), ec);
+        return scriptPath(i).exists();
 }
 
 class ScriptMenu : public geode::Popup {
@@ -136,7 +136,7 @@ class ScriptMenu : public geode::Popup {
             m_rows.push_back(text(fmt::format("Script {}", i).c_str(), 110.f, y));
             m_rows.push_back(button("X", 240.f, y, [this, i] {
                 std::error_code ec;
-                std::filesystem::remove(scriptPath(i).toStdPath(), ec);
+                                std::remove(std::string(scriptPath(i).string()).c_str());, 
                 reload();
                 later();
             }));
