@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.21)
+set(CMAKE_CXX_STANDARD 23)
+project(LuaLoader VERSION 1.0.0 LANGUAGES C CXX)
+add_library(${PROJECT_NAME} SHARED src/main.cpp)
+add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
+
+CPMAddPackage(NAME lua GITHUB_REPOSITORY lua/lua GIT_TAG v5.4.7 DOWNLOAD_ONLY YES)
+file(GLOB LUA_SRC ${lua_SOURCE_DIR}/*.c)
+list(FILTER LUA_SRC EXCLUDE REGEX "/(lua|onelua|ltests)\\.c$")
+add_library(lualib STATIC ${LUA_SRC})
+set_target_properties(lualib PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(lualib PUBLIC ${lua_SOURCE_DIR})
+target_link_libraries(${PROJECT_NAME} lualib)
+
+setup_geode_mod(${PROJECT_NAME})
